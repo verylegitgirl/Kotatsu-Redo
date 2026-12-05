@@ -1,0 +1,56 @@
+name: Build debug APK
+
+# Собирает debug-APK с bundle-URL и ключом личного форка парсеров.
+# Парсеры в APK не вкомпилируются: приложение тянет подписанный bundle
+# из релиза parsers-bundle и обновляет источники само, без пересборки APK.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ devel ]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Один и тот же debug-keystore между запусками: иначе новый APK
+      # нельзя поставить поверх уже установленного.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+
+      # На всякий случай: если на образе нет нужной платформы, AGP скачает её сам,
+      # но с sdkmanager надёжнее.
+      - name: Android SDK platform
+        run: |
+          SDKMANAGER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-37" "build-tools;35.0.0" || true
+          fi
+
+      - name: assembleDebug
+        env:
+          PARSERS_BUNDLE_URL: 'https://github.com/verylegitgirl/kotatsu-parsers-redo/releases/download/parsers-bundle'
+          PARSERS_BUNDLE_KEY: 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJ3efVSWTA6+GYlzPH+FDWkMGOtqv8t0jxTNFKQhHgb+PwIagMv47aEZoKk5iBQeq4ZszG4QEzOFrTxZTxCMycw=='
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kotatsu-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
