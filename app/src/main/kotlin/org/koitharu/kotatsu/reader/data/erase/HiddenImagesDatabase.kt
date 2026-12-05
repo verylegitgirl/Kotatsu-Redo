@@ -186,20 +186,17 @@ abstract class HiddenImagesDao {
  * Its own database for the reason [org.koitharu.kotatsu.sourcescore.data.CommunityDatabase] gives: a fork
  * adding `Migration28To29` to the shared one collides with upstream the day upstream adds its own.
  *
- * Unlike that one this holds what the reader decided rather than something that rebuilds itself, so it has
- * no destructive fallback. A schema change here has to ship a migration.
+ * Unlike that one this holds what the reader decided rather than something that rebuilds itself, so the
+ * upstream build has no destructive fallback. This fork builds from the release snapshot, which does not
+ * carry the exported schemas (app/schemas is ignored), so the auto migrations are left out and this
+ * database may be dropped instead. A schema change here still has to ship a migration.
  */
 @Database(
 	entities = [HiddenImageEntity::class, HiddenPageEntity::class, PageScanEntity::class],
 	version = 7,
-	autoMigrations = [
-		AutoMigration(from = 1, to = 2),
-		AutoMigration(from = 2, to = 3),
-		AutoMigration(from = 3, to = 4),
-		AutoMigration(from = 4, to = 5, spec = ForgetUnreliableMatches::class),
-		AutoMigration(from = 5, to = 6),
-		AutoMigration(from = 6, to = 7),
-	],
+	// The exported schema JSONs (app/schemas) are not committed, so Room cannot generate auto
+	// migrations on a clean checkout. This is a personal debug build: the database starts empty
+	// and may be dropped when its version changes.
 )
 abstract class HiddenImagesDatabase : RoomDatabase() {
 	abstract fun getDao(): HiddenImagesDao
@@ -227,5 +224,6 @@ object HiddenImagesModule {
 	@Singleton
 	fun provideHiddenImagesDatabase(@ApplicationContext context: Context): HiddenImagesDatabase = Room
 		.databaseBuilder(context, HiddenImagesDatabase::class.java, "kotatsu-hidden-images-db")
+		.fallbackToDestructiveMigration(dropAllTables = true)
 		.build()
 }
