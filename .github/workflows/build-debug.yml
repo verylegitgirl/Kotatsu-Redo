@@ -10,7 +10,7 @@ on:
     branches: [ devel ]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
@@ -54,3 +54,12 @@ jobs:
           name: kotatsu-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish APK to the debug-apk release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view debug-apk > /dev/null 2>&1; then
+            gh release create debug-apk --prerelease --title "Debug APK"               --notes "Debug build from devel with the personal parsers bundle. Rebuilt by CI on every push."
+          fi
+          gh release upload debug-apk app/build/outputs/apk/debug/app-debug.apk --clobber
